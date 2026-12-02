@@ -49,6 +49,7 @@ export class Viewport {
     this.controls.addEventListener('end', () => this.setMoving(false));
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
     this.controls.screenSpacePanning = true;
+    this.controls.panSpeed = -1; // dragging moves the view the way the pointer moves, not the model with it
     // Two-view layout: pane 0 is the main view; pane 1 is created on demand. this.camera / this.controls / this.persp / this.ortho
     // always refer to the ACTIVE pane (the one under the pointer), so all the picking and camera code works on whichever view you use.
     this.layoutWanted = 'single'; this.holds = new Set(); this.active = 0;
@@ -189,7 +190,7 @@ export class Viewport {
     if (mode !== 'single' && !this.panes[1]) {
       const persp = this.persp.clone(), ortho = this.ortho.clone(), camera = this.opts.ortho ? ortho : persp;
       const controls = new OrbitControls(camera, this.canvas);
-      controls.enableDamping = false; controls.screenSpacePanning = true; controls.enabled = false;
+      controls.enableDamping = false; controls.screenSpacePanning = true; controls.panSpeed = -1; controls.enabled = false;
       controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
       controls.target.copy(this.controls.target);
       camera.position.copy(this.camera.position); camera.up.copy(this.camera.up); camera.quaternion.copy(this.camera.quaternion);
@@ -1168,7 +1169,7 @@ export class Viewport {
         cell.onclick = (ev) => { ev.stopPropagation(); this.lookAlong(dir, Math.abs(dir[2]) > 0.9 * Math.hypot(...dir) ? [0, 1, 0] : [0, 0, 1], true); };
         d.appendChild(cell);
       }
-      d.style.gridTemplate = '11px 1fr 11px / 11px 1fr 11px';
+      d.style.gridTemplate = '8px minmax(0, 1fr) 8px / 8px minmax(0, 1fr) 8px'; // the label must never widen its track, or the face stops being square
       el.appendChild(d);
       return { d, n: new THREE.Vector3(...n), u: new THREE.Vector3(...u), v: new THREE.Vector3(...v) };
     });

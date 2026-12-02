@@ -1,6 +1,6 @@
 {
   "name": "sketchy",
-  "version": "0.0.55",
+  "version": "0.0.56",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "manifold-3d": "^3.5.4",
-    "three": "^0.186.1"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@fontsource/roboto": "^5.3.0",

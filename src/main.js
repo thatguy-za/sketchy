@@ -1808,7 +1808,8 @@ function buildSketchGrid(step = SU?.stepNow() ?? 1) {
   sketch.grid = g;
   vp.scene.add(g);
 }
-function setSketchTool(t) {
+function setSketchTool(t, keepNav = false) {
+  if (!keepNav && navMode !== 'orbit') { navMode = 'orbit'; applyNavMode(); buildNavBar(); } // picking a drawing tool ends free roam
   if (sketch.tool === 'project' && t !== 'project') { edgeHover = null; updateEdgeView(); }
   sketch.tool = t; sketch.mir = null; sketch.trimPrev = null; sketch.extPrev = null; sketch.brkPrev = null; sketch.cham = null; sketch.conPicks = null; sketch.pts = null; sketch.tan = null; sketch.sel = t === 'select' ? sketch.sel : -1; sketch.hover = -1;
   SU.activate();
@@ -2023,6 +2024,8 @@ function cancelSketch() {
 }
 
 function sketchPointer(ev, kind) { SU.pointer(ev, kind); }
+/** In a sketch with the hand (or zoom) tool chosen, the mouse navigates the view and the sketch ignores it. */
+const skNav = () => !!sketch && !sketch.picking && navMode !== 'orbit';
 function closePath() { SU.finishPath(); }
 
 const fatMat = (color, width) => new LineMaterial({ color, linewidth: width });
@@ -3430,10 +3433,11 @@ function bindViewport() {
   }, true);
   cv.addEventListener('pointerdown', (e) => { if (e.button === 2) rdown = { x: e.clientX, y: e.clientY }; });
   cv.addEventListener('pointerup', (e) => { if (e.button === 2 && rdown && Math.hypot(e.clientX - rdown.x, e.clientY - rdown.y) < 5 && !sketch?.pts) openContextAt(e.clientX, e.clientY); rdown = null; });
-  cv.addEventListener('pointerdown', (e) => { if (multi) return; if (sketch && !sketch.picking && e.button === 0) { SU.pointer(e, 'down'); return; } down = { x: e.clientX, y: e.clientY, b: e.button }; });
+  cv.addEventListener('pointerdown', (e) => { if (multi || skNav()) return; if (sketch && !sketch.picking && e.button === 0) { SU.pointer(e, 'down'); return; } down = { x: e.clientX, y: e.clientY, b: e.button }; });
   cv.addEventListener('pointerup', (e) => {
     if (e.pointerType === 'touch' && (multi || fingers.size)) { down = null; return; }
     if (e.pointerType === 'touch' && e.button === 0 && !sketch?.picking && doubleTap(e)) { down = null; (sketch ? SU.dblclick() : dblPick(e)); return; }
+    if (skNav()) { down = null; return; }
     if (sketch && !sketch.picking) { if (e.button === 0) SU.pointer(e, 'up'); return; }
     if (!down || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4 || vp.gizmo.dragging) { down = null; return; }
     down = null;
@@ -3518,9 +3522,10 @@ function bindViewport() {
     addEventListener('pointermove', move);
     addEventListener('pointerup', up, { once: true });
   }, true);
-  cv.addEventListener('dblclick', () => { if (sketch && !sketch.picking && performance.now() - tapDbl > 500) SU.dblclick(); });
+  cv.addEventListener('dblclick', () => { if (sketch && !sketch.picking && !skNav() && performance.now() - tapDbl > 500) SU.dblclick(); });
   let hoverRaf = false;
   cv.addEventListener('pointermove', (e) => {
+    if (skNav()) return;
     if (sketch && !sketch.picking) return sketchPointer(e, 'move');
     if (e.buttons || hoverRaf) return;
     const snapping = (measure && (measure.mode === 'dist' || measure.mode === 'angle')) || (dialog && (dialog.pick?.kind === 'point' || dialog.pick?.kind === 'points3d'));
@@ -3577,12 +3582,17 @@ function bindViewport() {
 function applyNavMode() {
   if (!vp) return;
   const B = THREE.MOUSE;
-  vp.eachPane(() => { vp.controls.touches = { ONE: sketch && !sketch.picking ? -1 : { orbit: THREE.TOUCH.ROTATE, pan: THREE.TOUCH.PAN, zoom: THREE.TOUCH.DOLLY_PAN, zwin: -1 }[navMode], TWO: THREE.TOUCH.DOLLY_PAN }; vp.controls.mouseButtons.LEFT = sketch && !sketch.picking ? -1 : { orbit: B.ROTATE, pan: B.PAN, zoom: B.DOLLY, zwin: -1 }[navMode]; });
+  vp.eachPane(() => { const lockedBySketch = sketch && !sketch.picking && navMode === 'orbit'; vp.controls.touches = { ONE: lockedBySketch ? -1 : { orbit: THREE.TOUCH.ROTATE, pan: THREE.TOUCH.PAN, zoom: THREE.TOUCH.DOLLY_PAN, zwin: -1 }[navMode], TWO: THREE.TOUCH.DOLLY_PAN }; vp.controls.mouseButtons.LEFT = lockedBySketch ? -1 : { orbit: B.ROTATE, pan: B.PAN, zoom: B.DOLLY, zwin: -1 }[navMode]; });
   const hud = { pan: 'Pan: drag to move the view', zoom: 'Zoom: drag up/down', zwin: 'Zoom Window: drag a rectangle' }[navMode];
   if (hud && !sketch && !measure && !dialog) $('#hud').innerHTML = hud + ' · Esc to exit';
   else if (!hud && !sketch && !measure && !dialog && /Pan:|Zoom/.test($('#hud').textContent)) $('#hud').innerHTML = '';
 }
-function setNavMode(m) { navMode = m; applyNavMode(); buildNavBar(); }
+function setNavMode(m) {
+  navMode = m;
+  if (m !== 'orbit' && sketch && !sketch.picking && sketch.tool !== 'select') setSketchTool('select', true); // free roam: the drawing tool in hand is put down
+  applyNavMode(); buildNavBar();
+  if (m !== 'orbit' && sketch && !sketch.picking) $('#hud').innerHTML = { pan: 'Pan: drag to move the view', zoom: 'Zoom: drag up/down', zwin: 'Zoom Window: drag a rectangle' }[m] + ' · Esc to go back to the sketch';
+}
 function lookAtNearest() {
   const d = vp.camera.position.clone().sub(vp.controls.target).normalize();
   const ax = [d.x, d.y, d.z].map(Math.abs);
